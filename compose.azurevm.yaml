@@ -1,0 +1,29 @@
+services:
+  app:
+    image: acrorderflowdev-c6gkc9aeakb0c3e9.azurecr.io/orderflow:v1
+    container_name: orderflow-app
+    networks:
+      - orderflow-network
+    # ports:
+    #   - "0.0.0.0:8000:8000"
+    volumes:
+      - orderflow-data:/app/data
+    restart: unless-stopped
+  nginx:
+    depends_on:
+      - app
+    image: nginx:stable-alpine
+    container_name: orderflow-nginx
+    networks:
+      - orderflow-network
+    ports:
+      - "0.0.0.0:80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+networks:
+  orderflow-network:
+    driver: bridge
+volumes:
+  orderflow-data:
+    external: true
