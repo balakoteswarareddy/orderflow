@@ -2,13 +2,13 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir gunicorn
+COPY requirements.txt ./
 
-COPY app.py index.html ./
+RUN pip install --no-cache-dir -r requirements.txt
 
-RUN useradd -m appuser && \
-    mkdir -p /app/data && \
-    chown -R appuser:appuser /app 
+COPY app.py index.html database.py ./
+
+RUN useradd -m appuser
 
 USER appuser
 
