@@ -15,8 +15,11 @@ RUN python -m grpc_tools.protoc \
     --grpc_python_out=. \
     ./proto/inventory.proto
 
-COPY services/order-service/main.py services/order-service/database.py services/order-service/inventory_client.py ./
-
+COPY services/order-service/main.py \
+    services/order-service/database.py \
+    services/order-service/inventory_client.py \
+    services/order-service/message_publisher.py ./
+    
 RUN useradd -m orderuser
 
 USER orderuser

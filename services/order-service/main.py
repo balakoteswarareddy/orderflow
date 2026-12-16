@@ -7,6 +7,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from database import connect
+from message_publisher import publish_order_created
 
 app = FastAPI(title="OrderFlow Order Service")
 
@@ -124,7 +125,22 @@ def create_order(order: OrderRequest):
             raise HTTPException(
                 500, "Order creation failed"
             )
+            
+    try:
+        publish_order_created(
+            order_id=result["id"],
+            product=order.product,
+            quantity=order.quantity,
+            total=total
+        )
 
+    except Exception as exc:
+        logger.error(
+            "Order saved but notification publishing failed: "
+            "order_id=%s error=%s",
+            result["id"],
+            type(exc).__name__
+        )
     return {
         "id": result["id"],
         "status": "Received"
