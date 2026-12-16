@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OrderFlow</title>
+<style>
+*{box-sizing:border-box}body{font:16px system-ui;background:#eef2f7;color:#172b42;margin:0}header{background:#172b42;color:white;padding:24px}main{max-width:850px;margin:30px auto;padding:0 16px}section{background:white;border:1px solid #d9e2ed;border-radius:14px;padding:22px;margin-bottom:18px}h1,h2{margin-top:0}label{display:block;margin:12px 0}select,input,button{font:inherit;padding:10px;border:1px solid #bac8d6;border-radius:7px}button{background:#176b61;color:white;cursor:pointer}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #e2e8f0}#message{min-height:24px;color:#176b61}.scroll{overflow:auto}
+</style>
+<header><strong>ORDERFLOW</strong> &nbsp; / &nbsp; Operations console</header><main>
+<h1>Order management</h1><section><h2>New order</h2><form id="form"><label>Product <select id="product" required></select></label><label>Quantity <input id="qty" type="number" min="1" max="100" value="1" required></label><button>Place order</button></form><p id="message" role="status"></p></section>
+<section><h2>Recent orders</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Product</th><th>Qty</th><th>Total (₹)</th><th>Status</th></tr></thead><tbody id="orders"></tbody></table></div></section></main>
+<script>
+const $=id=>document.getElementById(id);
+async function api(path, options){const r=await fetch(path,options);if(!r.ok)throw new Error("Request failed: "+r.status);return r.json()}
+async function refresh(){const rows=await api('/api/orders');$('orders').replaceChildren(...rows.map(o=>{const tr=document.createElement('tr');for(const k of ['id','product','quantity','total','status']){const td=document.createElement('td');td.textContent=o[k];tr.append(td)}return tr}))}
+async function init(){const products=await api('/api/products');for(const [name,price] of Object.entries(products)){$('product').add(new Option(name+' — ₹'+price,name))}await refresh()}
+$('form').addEventListener('submit',async e=>{e.preventDefault();try{const order=await api('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({product:$('product').value,quantity:Number($('qty').value)})});$('message').textContent='Order #'+order.id+' received';await refresh()}catch(e){$('message').textContent=e.message}});
+init().catch(e=>$('message').textContent=e.message);
+</script></html>
