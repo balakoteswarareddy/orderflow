@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+httpx
+psycopg[binary]>=3.2,<4
+azure-identity>=1.19,<2
+certifi
+grpcio
+grpcio-tools
+azure-servicebus>=7.14,<8

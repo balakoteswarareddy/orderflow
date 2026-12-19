@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package orderflow.inventory;
+
+service InventoryService {
+
+    rpc CheckStock (StockRequest)
+        returns (StockResponse);
+
+    rpc ReserveStock (ReserveRequest)
+        returns (ReserveResponse);
+}
+
+message StockRequest {
+    string product = 1;
+}
+
+message StockResponse {
+    string product = 1;
+    int32 available_quantity = 2;
+}
+
+message ReserveRequest {
+    string product = 1;
+    int32 quantity = 2;
+}
+
+message ReserveResponse {
+    bool success = 1;
+    int32 remaining_quantity = 2;
+    string message = 3;
+}

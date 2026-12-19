@@ -1,0 +1,4 @@
+azure-functions
+azure-identity>=1.19,<2
+azure-storage-blob>=12.20,<13
+reportlab>=4,<5
