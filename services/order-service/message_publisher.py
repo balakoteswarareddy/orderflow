@@ -30,7 +30,9 @@ def get_servicebus_credential():
         )
 
     if mode == "managed-identity":
-        return ManagedIdentityCredential()
+        return ManagedIdentityCredential(
+            client_id=os.getenv("AZURE_CLIENT_ID") or None
+        )
 
     raise ValueError(
         f"Unsupported Service Bus auth mode: {mode}"
