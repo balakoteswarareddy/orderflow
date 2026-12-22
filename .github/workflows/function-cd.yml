@@ -1,0 +1,82 @@
+name: OrderFlow Invoice Function CD
+
+on:
+  push:
+    branches:
+      - main
+      - feature/infrastructure-automation
+    paths:
+      - 'functions/invoice-generator/**'
+      - '.github/workflows/function-cd.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orderflow-function-cd-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy invoice generator
+    runs-on: ubuntu-latest
+    environment: cd-dev
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate Python source
+        run: |
+          python -m py_compile \
+            functions/invoice-generator/function_app.py \
+            functions/invoice-generator/invoice_generator.py
+
+      - name: Azure login using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy Azure Function
+        uses: Azure/functions-action@v1
+        with:
+          app-name: func-orderflow-invoice-dev
+          package: functions/invoice-generator
+          remote-build: true
+          respect-funcignore: true
+
+      - name: Verify deployed function
+        run: |
+          for attempt in {1..12}; do
+
+            functions=$(az functionapp function list \
+              --name func-orderflow-invoice-dev \
+              --resource-group rg-orderflow-dev \
+              --query "[].name" \
+              -o tsv)
+
+            echo "$functions"
+
+            if echo "$functions" | grep -q "GenerateInvoice"; then
+              echo "Invoice function deployed successfully."
+              exit 0
+            fi
+
+            sleep 10
+          done
+
+          echo "GenerateInvoice was not discovered."
+          exit 1
