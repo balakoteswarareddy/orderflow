@@ -63,7 +63,7 @@ jobs:
             dockerfile: ./services/inventory-service/Dockerfile
 
           - service: notification
-            context: ./services/notification-worker
+            context: .
             dockerfile: ./services/notification-worker/Dockerfile
 
           - service: frontend
