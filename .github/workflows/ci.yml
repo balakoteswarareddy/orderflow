@@ -1,0 +1,106 @@
+name: OrderFlow Application CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/infrastructure-automation
+    paths:
+      - 'services/**'
+      - 'frontend/**'
+      - 'proto/**'
+      - 'functions/**'
+      - '.dockerignore'
+      - '.github/workflows/ci.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Python source
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check Python syntax
+        run: python -m compileall -q services functions
+
+  build-and-push:
+    name: Build ${{ matrix.service }}
+    needs: validate
+
+    runs-on: ubuntu-latest
+    environment: ci-dev
+
+    permissions:
+      contents: read
+      id-token: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: product
+            context: ./services/product-service
+            dockerfile: ./services/product-service/Dockerfile
+
+          - service: order
+            context: .
+            dockerfile: ./services/order-service/Dockerfile
+
+          - service: inventory
+            context: .
+            dockerfile: ./services/inventory-service/Dockerfile
+
+          - service: notification
+            context: ./services/notification-worker
+            dockerfile: ./services/notification-worker/Dockerfile
+
+          - service: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile.cloud
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Azure login using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Authenticate to ACR
+        run: az acr login --name "$ACR_NAME"
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ vars.ACR_LOGIN_SERVER }}/orderflow-${{ matrix.service }}:sha-${{ github.sha }}
+
+      - name: Deployment image summary
+        run: |
+          echo "Image: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/orderflow-${{ matrix.service }}:sha-${{ github.sha }}

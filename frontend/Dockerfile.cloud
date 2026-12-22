@@ -2,6 +2,8 @@ FROM nginxinc/nginx-unprivileged:alpine
 
 COPY index.html /usr/share/nginx/html/
 
-COPY nginx-cloud.conf /etc/nginx/conf.d/default.conf
+ENV NGINX_ENVSUBST_FILTER="^ACA_DOMAIN$"
+
+COPY nginx-cloud.conf /etc/nginx/templates/default.conf.template
 
 EXPOSE 8080
