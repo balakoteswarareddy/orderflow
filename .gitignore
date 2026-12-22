@@ -4,3 +4,16 @@ __pycache__/
 .env
 *.db
 local.settings.json
+orderflow-backup/*
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.tfplan.gpg
+tfplan
+crash.log
+
+!.terraform.lock.hcl

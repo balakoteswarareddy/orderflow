@@ -1,0 +1,149 @@
+name: OrderFlow Infrastructure
+
+on:
+  push:
+    branches:
+      - main
+      - feature/infrastructure-automation
+    paths:
+      - 'infrastructure/environments/dev/**'
+      - 'infrastructure/modules/**'
+      - '.github/workflows/terraform.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orderflow-infra-dev
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: infrastructure/environments/dev
+
+jobs:
+  plan:
+    name: Terraform Plan
+    runs-on: ubuntu-latest
+    environment: infra-dev
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      ARM_USE_OIDC: true
+      ARM_USE_AZUREAD: true
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_IN_AUTOMATION: true
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ vars.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Restore Terraform variables
+        env:
+          TFVARS: ${{ secrets.TF_DEV_TFVARS }}
+        run: |
+          umask 077
+          printf '%s\n' "$TFVARS" > dev.auto.tfvars
+
+      - name: Terraform Init
+        run: terraform init -input=false -lockfile=readonly
+
+      - name: Terraform Format
+        run: terraform fmt -check -recursive ../..
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Plan
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Encrypt Terraform plan
+        env:
+          TF_PLAN_KEY: ${{ secrets.TF_PLAN_KEY }}
+        run: |
+          printf '%s\n' "$TF_PLAN_KEY" | \
+            gpg --batch --yes \
+              --pinentry-mode loopback \
+              --passphrase-fd 0 \
+              --symmetric \
+              --cipher-algo AES256 \
+              --output "$RUNNER_TEMP/tfplan.gpg" \
+              tfplan
+
+          rm -f tfplan dev.auto.tfvars
+
+      - name: Upload encrypted plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: orderflow-tfplan
+          path: ${{ runner.temp }}/tfplan.gpg
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    name: Terraform Apply
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: infra-dev
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      ARM_USE_OIDC: true
+      ARM_USE_AZUREAD: true
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_IN_AUTOMATION: true
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ vars.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: terraform init -input=false -lockfile=readonly
+
+      - name: Download encrypted plan
+        uses: actions/download-artifact@v4
+        with:
+          name: orderflow-tfplan
+          path: ${{ runner.temp }}
+
+      - name: Decrypt Terraform plan
+        env:
+          TF_PLAN_KEY: ${{ secrets.TF_PLAN_KEY }}
+        run: |
+          umask 077
+
+          printf '%s\n' "$TF_PLAN_KEY" | \
+            gpg --batch --yes \
+              --pinentry-mode loopback \
+              --passphrase-fd 0 \
+              --output tfplan \
+              --decrypt "$RUNNER_TEMP/tfplan.gpg"
+
+      - name: Terraform Apply
+        run: |
+          trap 'rm -f tfplan' EXIT
+          terraform apply -input=false tfplan
